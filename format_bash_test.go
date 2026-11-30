@@ -1,6 +1,10 @@
 package shlex
 
-import "testing"
+import (
+	"os"
+	"reflect"
+	"testing"
+)
 
 func TestBashFormat_Classifier(t *testing.T) {
 	classifier := bashFormat{}.Classifier()
@@ -106,6 +110,27 @@ func TestBashFormat_EscapeAtEOF(t *testing.T) {
 	}
 	if last.Value != "foo" {
 		t.Errorf("bash escape EOF: Value = %q, want %q", last.Value, "foo")
+	}
+}
+
+func TestBashFormat_TrimmedCompWordbreaksKeepsParens(t *testing.T) {
+	if saved, ok := os.LookupEnv("COMP_WORDBREAKS"); ok {
+		t.Cleanup(func() { _ = os.Setenv("COMP_WORDBREAKS", saved) })
+	} else {
+		t.Cleanup(func() { _ = os.Unsetenv("COMP_WORDBREAKS") })
+	}
+	_ = os.Setenv("COMP_WORDBREAKS", " \t\n\"'><=;|&:")
+
+	ctx := Complete("bat $(git log) -", Bash)
+	if ctx.SubstitutionDepth != 0 {
+		t.Fatalf("SubstitutionDepth = %d, want 0", ctx.SubstitutionDepth)
+	}
+	want := []string{"bat", "$(git log)", "-"}
+	if !reflect.DeepEqual(ctx.Words, want) {
+		t.Fatalf("Words = %#v, want %#v", ctx.Words, want)
+	}
+	if ctx.CurrentWord != "-" {
+		t.Fatalf("CurrentWord = %q, want %q", ctx.CurrentWord, "-")
 	}
 }
 
