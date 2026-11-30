@@ -1,6 +1,9 @@
 package shlex
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 // bashFormat implements Format for POSIX/bash lexing.
 // This is the default format. The Classifier reads COMP_WORDBREAKS from
@@ -13,6 +16,15 @@ func (bashFormat) Classifier() tokenClassifier {
 	wordbreakRunes := BASH_WORDBREAKS
 	if wordbreaks := os.Getenv("COMP_WORDBREAKS"); wordbreaks != "" {
 		wordbreakRunes = wordbreaks
+	}
+	// Ensure parentheses are always wordbreaks even when COMP_WORDBREAKS was
+	// customized without them: the substitution post-pass needs both to merge
+	// $( and close scopes. `(` is in bash's default COMP_WORDBREAKS, `)` is a
+	// deliberate addition (Readline never breaks on it).
+	for _, r := range "()" {
+		if !strings.ContainsRune(wordbreakRunes, r) {
+			wordbreakRunes += string(r)
+		}
 	}
 	t.addWordbreaks(wordbreakRunes)
 
