@@ -292,11 +292,13 @@ func nushellStringEscape(s string) string {
 
 // powershellQuoteWord quotes a word for PowerShell.
 // Uses single-quote wrapping (verbatim, ” for literal ').
+// PowerShell also treats typographic quotes as quote characters, so a
+// word containing any of them needs quoting as well.
 func powershellQuoteWord(s string) string {
 	if s == "" {
 		return `''`
 	}
-	if !strings.ContainsAny(s, " '\"`$&|;<>(){}\n\r\t") {
+	if !strings.ContainsAny(s, " '\"`$&|;<>(){}\n\r\t‘’‚‛“”„") {
 		return s
 	}
 	var b strings.Builder
@@ -308,13 +310,18 @@ func powershellQuoteWord(s string) string {
 
 // powershellStringEscape escapes the content of a PowerShell single-quoted
 // string (a doubled quote produces one literal quote) without supplying
-// the quotes.
+// the quotes. PowerShell terminates a single-quoted string on the ASCII
+// apostrophe and on the typographic single-quote class (‘ ’ ‚ ‛) alike,
+// so all of them are doubled; the typographic double-quote class is inert
+// inside single quotes.
 func powershellStringEscape(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		if r == '\'' {
-			b.WriteString("''")
-		} else {
+		switch r {
+		case '\'', '‘', '’', '‚', '‛':
+			b.WriteRune(r)
+			b.WriteRune(r)
+		default:
 			b.WriteRune(r)
 		}
 	}
@@ -397,16 +404,21 @@ type quoteInserter interface {
 }
 
 // QuoteInsertion implements quoteInserter for PowerShell. Inside double
-// quotes the escape character is the backtick, not the backslash; other
-// states use the default rules.
+// quotes the escape character is the backtick, not the backslash, and the
+// typographic double-quote class ( “ ” „ ) terminates the string just
+// like the ASCII quote; other states use the default rules, except that
+// inside single quotes the typographic single-quote class is doubled like
+// the ASCII apostrophe.
 func (powershellFormat) QuoteInsertion(state LexerState, value string) string {
-	if state == QUOTING_ESCAPING_STATE {
+	switch state {
+	case QUOTING_ESCAPING_STATE:
 		var b strings.Builder
 		b.WriteByte('"')
 		for _, r := range value {
 			switch r {
-			case '"':
-				b.WriteString("`\"")
+			case '"', '“', '”', '„':
+				b.WriteByte('`')
+				b.WriteRune(r)
 			case '`':
 				b.WriteString("``")
 			case '$':
@@ -417,6 +429,8 @@ func (powershellFormat) QuoteInsertion(state LexerState, value string) string {
 		}
 		b.WriteByte('"')
 		return b.String()
+	case QUOTING_STATE:
+		return `'` + powershellStringEscape(value) + `'`
 	}
 	return quoteInsertionDefault(powershellFormat{}, state, value)
 }
