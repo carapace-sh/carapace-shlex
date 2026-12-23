@@ -78,8 +78,8 @@ func TestVerify_PowershellStringCharacters(t *testing.T) {
 }
 
 // Quote chars from CharTraits.cs:
-// IsSingleQuote: ' (plus Unicode smart quotes, not tracked by shlex)
-// IsDoubleQuote: " (plus Unicode smart quotes, not tracked by shlex)
+// IsSingleQuote: ' plus the Unicode smart single-quote class
+// IsDoubleQuote: " plus the Unicode smart double-quote class
 func TestVerify_PowershellQuoteChars(t *testing.T) {
 	classifier := powershellFormat{}.Classifier()
 
@@ -90,6 +90,18 @@ func TestVerify_PowershellQuoteChars(t *testing.T) {
 	// ' is the non-escaping quote (single quote) — literal, no expansion
 	if got := classifier.ClassifyRune('\''); got != nonEscapingQuoteRuneClass {
 		t.Errorf("' classifier=%v, want nonEscapingQuoteRuneClass", got)
+	}
+	// Typographic quotes: IsSingleQuote/IsDoubleQuote also match the smart
+	// quote classes (verified against the PowerShell 7.7.1 parser)
+	for _, r := range "‘’‚‛" {
+		if got := classifier.ClassifyRune(r); got != nonEscapingQuoteRuneClass {
+			t.Errorf("%q classifier=%v, want nonEscapingQuoteRuneClass", r, got)
+		}
+	}
+	for _, r := range "“”„" {
+		if got := classifier.ClassifyRune(r); got != escapingQuoteRuneClass {
+			t.Errorf("%q classifier=%v, want escapingQuoteRuneClass", r, got)
+		}
 	}
 }
 

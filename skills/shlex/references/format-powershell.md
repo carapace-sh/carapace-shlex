@@ -30,7 +30,7 @@ Verbatim — no substitution, no escape processing. The backtick is literal insi
 
 For the lexer: `QUOTING_STATE` with `''` peek-ahead (consume both, emit one `'`, stay in state).
 
-**Typographic quotes** (verified against the PowerShell 7.7.1 parser): a single-quoted string also terminates on the typographic single-quote class `‘ ’ ‚ ‛` (U+2018/2019/201A/201B), regardless of which character opened it. Doubling escapes each of them (`'a‘‘b'` → `a‘b`). The typographic double-quote class `“ ” „` (U+201C/201D/201E) is inert inside single quotes, and vice versa. The shlex lexer does not track these (they lex as ordinary word runes), but `Quote`/`Escape`/insertion quoting double the single-quote class.
+**Typographic quotes** (verified against the PowerShell 7.7.1 parser): a single-quoted string also terminates on the typographic single-quote class `‘ ’ ‚ ‛` (U+2018/2019/201A/201B), regardless of which character opened it. Doubling escapes each of them (`'a‘‘b'` → `a‘b`), even across class members (`'a‘’b'` → `a’b`). The typographic double-quote class `“ ” „` (U+201C/201D/201E) is inert inside single quotes, and vice versa. The lexer tracks these: they are part of the non-escaping quote class, so they open, close, and double like `'`, and `Quote`/`Escape`/insertion quoting double the single-quote class.
 
 ### Double quotes `"..."`
 
@@ -55,7 +55,7 @@ Backtick escape sequences inside double quotes:
 
 For the lexer: inside `"..."`, backtick enters `ESCAPING_QUOTED_STATE` — the next rune is literal, then back to `QUOTING_ESCAPING_STATE`. `""` is also a valid escape (doubled quote) — peek-ahead on `"` in `QUOTING_ESCAPING_STATE`.
 
-**Typographic quotes**: a double-quoted string also terminates on the typographic double-quote class `“ ” „` (U+201C/201D/201E). Backtick-escaping works for them (`` `“ `` → `“`); the typographic single-quote class `‘ ’ ‚ ‛` is inert inside double quotes, and vice versa. `Quote`/insertion quoting backtick-escapes the double-quote class.
+**Typographic quotes**: a double-quoted string also terminates on the typographic double-quote class `“ ” „` (U+201C/201D/201E). Backtick-escaping works for them (`` `“ `` → `“`) and doubling works too (`"a““b"` → `a“b`); the typographic single-quote class `‘ ’ ‚ ‛` is inert inside double quotes, and vice versa. The lexer tracks these as part of the escaping quote class, and `Quote`/insertion quoting backtick-escapes the double-quote class.
 
 ### Here-strings `@'...'@` / `@"..."@`
 

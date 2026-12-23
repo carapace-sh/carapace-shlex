@@ -300,3 +300,65 @@ func TestPowershellFormat_StreamRedirectStar(t *testing.T) {
 		t.Errorf("powershell *>: no merged *> token found in %v", tokens)
 	}
 }
+
+func TestPowershellFormat_TypographicQuotes(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{name: "doubled typographic single", input: `echo 'a‘‘b;c'`, want: "a‘b;c"},
+		{name: "doubled typographic single mixed", input: `echo 'a‘’b;c'`, want: "a’b;c"},
+		{name: "doubled typographic double", input: `echo "a““b;c"`, want: "a“b;c"},
+		{name: "backtick-escaped typographic double", input: "echo \"a`“b;c\"", want: "a“b;c"},
+		{name: "typographic double inert in single", input: `echo 'a“b;c'`, want: "a“b;c"},
+		{name: "typographic single inert in double", input: `echo "a‘b;c"`, want: "a‘b;c"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tokens, err := Split(tt.input, Powershell)
+			if err != nil {
+				t.Fatal(err)
+			}
+			words := tokens.Words().Strings()
+			if len(words) != 2 || words[1] != tt.want {
+				t.Errorf("Words = %v, want last %q", words, tt.want)
+			}
+		})
+	}
+}
+
+func TestPowershellFormat_TypographicQuoteOpenState(t *testing.T) {
+	// A typographic quote opens a string like the ASCII quotes, even in
+	// bareword position
+	tokens, err := Split("echo a‘b", Powershell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := tokens.Words().currentToken()
+	if last.State != QUOTING_STATE {
+		t.Errorf("powershell typographic opener: State = %v, want QUOTING_STATE", last.State)
+	}
+
+	tokens, err = Split("echo a“b", Powershell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last = tokens.Words().currentToken()
+	if last.State != QUOTING_ESCAPING_STATE {
+		t.Errorf("powershell typographic opener: State = %v, want QUOTING_ESCAPING_STATE", last.State)
+	}
+}
+
+func TestPowershellFormat_TypographicQuoteJoinRoundTrip(t *testing.T) {
+	for _, word := range []string{"a‘b;c", "a’b;c", "a“b;c", "a”b;c"} {
+		tokens, err := Split(Join([]string{word}, Powershell), Powershell)
+		if err != nil {
+			t.Fatalf("%q: %v", word, err)
+		}
+		words := tokens.Words().Strings()
+		if len(words) != 1 || words[0] != word {
+			t.Errorf("powershell Join→Split round trip: %q → %v", word, words)
+		}
+	}
+}

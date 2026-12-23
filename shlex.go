@@ -823,11 +823,13 @@ func (t *tokenizer) scanStream() (*Token, error) {
 				return token, err
 			case escapingQuoteRuneClass:
 				if t.format.NonEscapingQuoteEscapes() {
-					// PowerShell: "" → literal " (doubled quote), else close
+					// PowerShell: "" → literal " (doubled quote), else close.
+					// Any two members of the class double, and the second is
+					// emitted as the literal (verified against PowerShell 7.7.1).
 					peekRune, _, peekErr := t.ReadRune()
 					if peekErr == nil && t.classifier.ClassifyRune(peekRune) == escapingQuoteRuneClass {
 						token.RawValue += string(peekRune)
-						token.add(nextRune) // emit one literal "
+						token.add(peekRune)
 						// stay in QUOTING_ESCAPING_STATE
 					} else {
 						if peekErr == nil {
@@ -859,11 +861,12 @@ func (t *tokenizer) scanStream() (*Token, error) {
 			case nonEscapingQuoteRuneClass:
 				t.rawQuote = false
 				if t.format.NonEscapingQuoteEscapes() {
-					// Peek: '' → literal ' (stay in quote), else close
+					// Peek: any two class members double, and the second is
+					// emitted as the literal (verified against PowerShell 7.7.1)
 					peekRune, _, peekErr := t.ReadRune()
 					if peekErr == nil && t.classifier.ClassifyRune(peekRune) == nonEscapingQuoteRuneClass {
 						token.RawValue += string(peekRune)
-						token.add(nextRune) // emit one literal '
+						token.add(peekRune) // emit one literal
 						// stay in QUOTING_STATE
 					} else {
 						// Not a doubled quote — unread and close
