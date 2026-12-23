@@ -689,7 +689,7 @@ func TestVerify_ZshFdPrefixInRedirects(t *testing.T) {
 	}
 }
 
-// QuoteWord for Join — zsh uses bashQuoteWord (double-quote wrapping
+// QuoteWord for Join — zsh uses zshQuoteWord (double-quote wrapping
 // with \ escapes for CBSDQUOTE chars; newlines use quote close/reopen
 // since zsh drops backslash-newline inside double quotes).
 // This matches zsh's quotestring() with QT_DOUBLE style.

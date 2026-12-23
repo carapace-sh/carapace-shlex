@@ -27,6 +27,12 @@ func posixQuoteWord(s string) string {
 	return b.String()
 }
 
+// zshQuoteWord quotes a word for zsh using bash string escaping, judging
+// inertness on zsh's own operator set (e.g. ;|, >>|) rather than bash's.
+func zshQuoteWord(s string) string {
+	return quoteWrapped(s, Zsh, bashStringEscape)
+}
+
 // posixStringEscape escapes the content of a tcsh double-quoted string
 // (the characters $, ` and ") without supplying the quotes. Newlines are
 // emitted as backslash-newline, which tcsh preserves inside double
@@ -82,30 +88,34 @@ func bashStringEscape(s string) string {
 	return b.String()
 }
 
-// bashQuoteWord quotes a word for bash/zsh/oil using bashStringEscape.
+// bashQuoteWord quotes a word for bash/oil using bashStringEscape.
 func bashQuoteWord(s string) string {
-	return quoteWrapped(s, bashStringEscape)
+	return quoteWrapped(s, Bash, bashStringEscape)
 }
 
 // quoteWrapped wraps the output of the given escaper in double quotes,
-// leaving inert barewords as-is. A word is inert when it lexes back to
-// exactly one token (operators like a bare | included) and contains none
-// of the extraRunes that act above the lexer (expansion, glob, comment,
-// history, brace, tilde), so words like /tmp, -n or 2+2 stay bare.
-func quoteWrapped(s string, escape func(string) string) string {
+// leaving inert barewords as-is. A word is inert when it stands as a
+// single argument in unquoted position: it lexes back to exactly one
+// token (operators like a bare | included) or to word fragments glued
+// by non-structural wordbreaks (the Tokens.Words() argument view), and
+// contains none of the extraRunes that act above the lexer (expansion,
+// glob, comment, history, brace, tilde), so words like /tmp, -n, 2+2
+// or --bool=false stay bare.
+func quoteWrapped(s string, format Format, escape func(string) string) string {
 	if s == "" {
 		return `""`
 	}
-	if isInertBareword(s, Bash, posixExtraRunes) {
+	if isInertBareword(s, format, posixExtraRunes) {
 		return s
 	}
 	return `"` + escape(s) + `"`
 }
 
-// isInertBareword reports whether the word stands as a single inert token
-// in unquoted position for the format: lexing it bare must yield exactly
-// one word or operator token, and it must contain none of the extraRunes
-// that act above the lexer.
+// isInertBareword reports whether the word stands as a single inert
+// argument in unquoted position for the format: lexing it bare must
+// yield exactly one token (word or operator), or word fragments glued
+// by non-structural wordbreaks, and it must contain none of the
+// extraRunes that act above the lexer.
 func isInertBareword(s string, format Format, extraRunes string) bool {
 	if s == "" || strings.ContainsAny(s, extraRunes) {
 		return false
@@ -116,24 +126,58 @@ func isInertBareword(s string, format Format, extraRunes string) bool {
 	}
 	// a zero-span empty word token is an artifact of a trailing
 	// operator, not a separate word
-	var main *Token
-	count := 0
+	var nonEmpty []Token
 	for i := range tokens {
 		tk := &tokens[i]
 		if tk.Span.Start == tk.Span.End && tk.Value == "" {
 			continue
 		}
-		main = tk
-		count++
+		nonEmpty = append(nonEmpty, *tk)
 	}
-	if count != 1 || main == nil {
+	switch {
+	case len(nonEmpty) == 0:
 		return false
+	case len(nonEmpty) == 1:
+		switch nonEmpty[0].Type {
+		case WORD_TOKEN, WORDBREAK_TOKEN:
+			return true
+		default:
+			return false
+		}
 	}
-	switch main.Type {
-	case WORD_TOKEN, WORDBREAK_TOKEN:
-		return true
+	// COMP_WORDBREAKS characters like =, : and @ break completion words
+	// but not arguments: fragments glued by non-structural wordbreaks
+	// form one argument and stay bare. Any structural operator (pipeline,
+	// list, redirect, substitution scope) forces quoting, and so does a
+	// leading or trailing wordbreak (zsh expands a leading = into the
+	// path of a command, a trailing one leaves the word incomplete).
+	for i := range nonEmpty {
+		if i > 0 && !nonEmpty[i-1].adjoins(nonEmpty[i]) {
+			return false
+		}
+		switch {
+		case nonEmpty[i].Type == WORD_TOKEN:
+		case nonEmpty[i].Type == WORDBREAK_TOKEN:
+			if isStructuralWordbreak(nonEmpty[i].WordbreakType) || i == 0 || i == len(nonEmpty)-1 {
+				return false
+			}
+		default:
+			return false
+		}
 	}
-	return false
+	return true
+}
+
+// isStructuralWordbreak reports whether the wordbreak type changes the
+// parse of the surrounding command: pipelines, lists, redirections,
+// substitution scopes. The remaining types (WORDBREAK_UNKNOWN,
+// WORDBREAK_CUSTOM) are COMP_WORDBREAKS-style characters that break
+// completion words but not arguments.
+func isStructuralWordbreak(w WordbreakType) bool {
+	return w.IsPipelineDelimiter() || w.IsRedirect() ||
+		w == WORDBREAK_SUBSTITUTION_OPEN || w == WORDBREAK_SUBSTITUTION_CLOSE ||
+		w == WORDBREAK_BRACKET || w == WORDBREAK_OUTPUT_CAPTURE ||
+		w == WORDBREAK_LAMBDA_PIPE
 }
 
 // posixExtraRunes are the bash/zsh/oil runes acting above the lexer:
