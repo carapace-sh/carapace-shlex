@@ -465,7 +465,9 @@ func quoteInsertionDefault(f formatImpl, state LexerState, value string) string 
 	case QUOTING_STATE: // inside single quotes: close them
 		switch {
 		case f.NonEscapingQuoteBackslashEscapes():
-			return `'` + strings.ReplaceAll(value, `'`, `\'`) + `'`
+			// the backslash must be escaped first, or a value
+			// containing both \ and ' does not round-trip
+			return `'` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, `\\`), `'`, `\'`) + `'`
 		case f.NonEscapingQuoteEscapes():
 			return `'` + strings.ReplaceAll(value, `'`, `''`) + `'`
 		default:

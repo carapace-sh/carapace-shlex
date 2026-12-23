@@ -363,6 +363,8 @@ const (
 
 `Escape(word, format)` escapes a word for use inside an already-quoted string literal of the format (template interiors); unknown formats and formats without a dedicated string-interior rule fall back to the default format. `IsBareWord(word, format)` reports whether the word stands as a single inert token in unquoted position; used for screening before unquoted insertion or registration (e.g. completer names in carapace). It never accepts a non-inert word, but conservatively refuses some true barewords too (non-ASCII, mid-word `#`); unknown formats fall back to `Default`.
 
+`CompletionContext.Quote(value)` produces the replacement for the current word given its `QuotingState`: quoting states are closed with the format's own escape rules (`quoteInsertionDefault` in quote.go), and the bareword state quotes the value as a complete word via `QuoteWord`. Formats whose insertion quoting deviates implement the optional `quoteInserter` interface (currently PowerShell, cmd, lua, xonsh). The invariant every state branch must hold: the produced string must round-trip through `Split` back to the original value. This constrains the escape order — inside a quote kind where the backslash is itself an escape (`'...'` for fish and xonsh), the backslash must be escaped before the quote character, or a value containing both does not round-trip.
+
 ## Adding a New Shell Format
 
 1. **Create `format_<shell>.go`** — implement the `formatImpl` interface with a struct

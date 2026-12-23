@@ -47,6 +47,16 @@ func (xonshFormat) QuoteWord(s string) string               { return xonshQuoteW
 func (xonshFormat) TripleQuoteSupport() bool                { return true }
 func (xonshFormat) RawPrefixSupport() bool                  { return true }
 
+// QuoteInsertion implements quoteInserter. Inside single quotes a raw
+// newline is a syntax error in a Python string literal, so the full
+// xonshStringEscape rules apply instead of the backslash/quote default.
+func (xonshFormat) QuoteInsertion(state LexerState, value string) string {
+	if state == QUOTING_STATE {
+		return `'` + xonshStringEscape(value) + `'`
+	}
+	return quoteInsertionDefault(xonshFormat{}, state, value)
+}
+
 // IsLineContinuation implements lineContinuationEscaper. Xonsh (Python)
 // treats backslash followed by \n or \r as a line continuation inside
 // string literals and outside quotes.
