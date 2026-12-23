@@ -447,15 +447,23 @@ func powershellStringEscape(s string) string {
 	return b.String()
 }
 
+// xonshExtraRunes are the xonsh runes acting above the lexer: Python
+// sigils ($, @), glob (*, ?), and tilde, plus the quoting, escape and
+// whitespace runes. Grammar operators (|, ;, &, <, >, parens, brackets)
+// are covered by the lexer check, so a word that is itself a single
+// operator stays bare.
+const xonshExtraRunes = "\"' \t\n\r\\$@*?{~"
+
 // xonshQuoteWord quotes a word for xonsh.
 // Uses Python single-quote wrapping with \ escapes.
 func xonshQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	// consult the format's own bareword rule: statement separators,
-	// operators, glob/expansion characters etc. are inert only when quoted
-	if (xonshFormat{}).IsBareWord(s) {
+	// lexing inertness (wordbreak-glued words like a=b are single
+	// arguments), minus digit-leading numeric expressions which Python
+	// evaluates silently in xonsh (2+2 computes 4)
+	if isInertBareword(s, Xonsh, xonshExtraRunes) && !xonshEvaluates(s) {
 		return s
 	}
 	var b strings.Builder
@@ -463,6 +471,17 @@ func xonshQuoteWord(s string) string {
 	b.WriteString(xonshStringEscape(s))
 	b.WriteByte('\'')
 	return b.String()
+}
+
+// xonshEvaluates reports whether the word is a digit-leading numeric
+// expression Python evaluates silently in xonsh (e.g. 0x1f -> 31,
+// 1_000, 2. -> 2.0, 2e3 -> 2000.0, plain 42 -> 42, 2+2 -> 4). Words
+// that fail to parse stay inert in subprocess mode.
+func xonshEvaluates(s string) bool {
+	if s == "" || s[0] < '0' || s[0] > '9' {
+		return false
+	}
+	return strings.ContainsAny(s, "+-*/%") || xonshNumericWordRe.MatchString(s)
 }
 
 // xonshStringEscape escapes the content of a xonsh (Python)
