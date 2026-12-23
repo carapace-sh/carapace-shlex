@@ -604,6 +604,12 @@ func quoteInsertionDefault(f formatImpl, state LexerState, value string) string 
 		return `"` + escapeDoubleQuote(f, value) + `"`
 
 	case QUOTING_TRIPLE_STATE: // inside '''...''': close them
+		if escaper, ok := f.(tripleQuoteEscaper); ok && escaper.TripleQuoteEscapes() {
+			// the backslash must be escaped first, or a value
+			// containing both \ and ' does not round-trip
+			escaped := strings.ReplaceAll(value, `\`, `\\`)
+			return `'''` + strings.ReplaceAll(escaped, `'`, `\'`) + `'''`
+		}
 		return `'''` + strings.ReplaceAll(value, `'`, `\'`) + `'''`
 
 	case QUOTING_TRIPLE_ESCAPING_STATE: // inside """...""": close them

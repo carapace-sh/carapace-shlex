@@ -45,6 +45,7 @@ func (xonshFormat) EscapeNotInEscapingQuote() bool          { return false }
 func (xonshFormat) EscapingQuoteEscapeChars() map[rune]bool { return nil }
 func (xonshFormat) QuoteWord(s string) string               { return xonshQuoteWord(s) }
 func (xonshFormat) TripleQuoteSupport() bool                { return true }
+func (xonshFormat) TripleQuoteEscapes() bool                { return true } // Python: '''...''' processes escapes
 func (xonshFormat) RawPrefixSupport() bool                  { return true }
 
 // QuoteInsertion implements quoteInserter. Inside single quotes a raw

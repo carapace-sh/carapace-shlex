@@ -211,11 +211,12 @@ type tokenizer struct {
 	format           formatImpl
 	index            int
 	state            LexerState
-	rawQuote         bool   // true when current quote was opened with a raw prefix (r/R)
-	tripleQuoteRune  rune   // the quote char (' or ") that opened a triple-quote
-	blockCloser      string // the closer string for the current block comment
-	blockCloserIdx   int    // index into blockCloser for match tracking
-	stopParsingDelim string // pipeline delimiter set for stop-parsing mode
+	escapeReturn     LexerState // state to resume after ESCAPING_QUOTED_STATE
+	rawQuote         bool       // true when current quote was opened with a raw prefix (r/R)
+	tripleQuoteRune  rune       // the quote char (' or ") that opened a triple-quote
+	blockCloser      string     // the closer string for the current block comment
+	blockCloserIdx   int        // index into blockCloser for match tracking
+	stopParsingDelim string     // pipeline delimiter set for stop-parsing mode
 }
 
 func (t *tokenizer) ReadRune() (r rune, size int, err error) {
@@ -496,6 +497,9 @@ func (t *tokenizer) scanStream() (*Token, error) {
 						token.RawValue += string(r1)
 						token.RawValue += string(r2)
 						t.tripleQuoteRune = nextRune
+						if t.checkRawPrefix(token) {
+							t.rawQuote = true
+						}
 						t.state = QUOTING_TRIPLE_STATE
 					} else if consumed != 0 {
 						token.RawValue += string(consumed)
@@ -674,6 +678,9 @@ func (t *tokenizer) scanStream() (*Token, error) {
 					token.RawValue += string(r1)
 					token.RawValue += string(r2)
 					t.tripleQuoteRune = nextRune
+					if t.checkRawPrefix(token) {
+						t.rawQuote = true
+					}
 					t.state = QUOTING_TRIPLE_STATE
 				} else if consumed != 0 {
 					token.RawValue += string(consumed)
@@ -793,11 +800,11 @@ func (t *tokenizer) scanStream() (*Token, error) {
 					// Line continuation: remove newline and escape char from RawValue
 					token.removeLastRaw() // remove newline (\n or \r)
 					token.removeLastRaw() // remove escape char
-					// Return to the normal double-quote state
-					t.state = QUOTING_ESCAPING_STATE
+					// Return to the state the escape was entered from
+					t.state = t.escapeReturn
 					continue
 				}
-				t.state = QUOTING_ESCAPING_STATE
+				t.state = t.escapeReturn
 				if unescaper, ok := t.format.(escapingQuoteUnescaper); ok {
 					if replacement, handled := unescaper.EscapingQuoteUnescape(nextRune); handled {
 						token.Value += replacement
@@ -848,6 +855,7 @@ func (t *tokenizer) scanStream() (*Token, error) {
 				} else if t.format.EscapeNotInEscapingQuote() {
 					token.add(nextRune) // cmd: caret is literal inside double quotes
 				} else {
+					t.escapeReturn = QUOTING_ESCAPING_STATE
 					t.state = ESCAPING_QUOTED_STATE
 				}
 			default:
@@ -928,6 +936,15 @@ func (t *tokenizer) scanStream() (*Token, error) {
 				} else {
 					token.add(nextRune)
 				}
+			case escapeRuneClass:
+				if t.rawQuote {
+					token.add(nextRune) // raw string: backslash is literal
+				} else if escaper, ok := t.format.(tripleQuoteEscaper); ok && escaper.TripleQuoteEscapes() {
+					t.escapeReturn = QUOTING_TRIPLE_STATE
+					t.state = ESCAPING_QUOTED_STATE
+				} else {
+					token.add(nextRune)
+				}
 			default:
 				token.add(nextRune)
 			}
@@ -959,6 +976,7 @@ func (t *tokenizer) scanStream() (*Token, error) {
 				if t.rawQuote {
 					token.add(nextRune) // raw string: backslash is literal
 				} else {
+					t.escapeReturn = QUOTING_TRIPLE_ESCAPING_STATE
 					t.state = ESCAPING_QUOTED_STATE
 				}
 			default:
