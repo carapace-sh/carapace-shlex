@@ -35,6 +35,8 @@ POSIX-family shells share the v1 operator grammar almost verbatim. The non-POSIX
 | **cmd** | — (not a quote) | `"..."` (no escaping inside) | n/a | `%VAR%` |
 | **lua** | `\'`, `\\`, control escapes, `''` approximated as doubled | same (both styles escape identically) | both | long strings `[[...]]` (not lexed) |
 
+**Typographic quotes (PowerShell)**: PowerShell also terminates single-quoted strings on `‘ ’ ‚ ‛` and double-quoted strings on `“ ” „` (each class inert inside the other quote kind). The shlex lexer treats them as word runes, but `Quote`/`Escape`/insertion quoting escape them so output round-trips.
+
 **Key lexer implication**: "escaping quote" (double-quote-like, `\` is special inside) vs "non-escaping quote" (single-quote-like, literal) maps to `QUOTING_ESCAPING_STATE` vs `QUOTING_STATE` in the state machine. Shells where single quotes have *some* escapes (fish `\'`, elvish `''`) need format-specific handling — the two-state model isn't enough.
 
 ## Escape Character
