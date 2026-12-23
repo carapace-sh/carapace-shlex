@@ -591,6 +591,16 @@ func TestVerify_PowershellQuoteWord(t *testing.T) {
 		{"with$dollar", "'with$dollar'"},
 		{"with\"quote", "'with\"quote'"},
 		{"with`backtick", "'with`backtick'"},
+		// Typographic quotes terminate strings in PowerShell like the
+		// ASCII quotes (verified in-process with the PowerShell parser),
+		// so they need quoting and doubling too
+		{"a‘b;c", "'a‘‘b;c'"},
+		{"a’b;c", "'a’’b;c'"},
+		{"a‚b", "'a‚‚b'"},
+		{"a‛b", "'a‛‛b'"},
+		{"a“b;c", "'a“b;c'"}, // inert inside single quotes
+		{"a”b;c", "'a”b;c'"}, // inert inside single quotes
+		{"a„b", "'a„b'"},     // inert inside single quotes
 		// Empty string
 		{"", "''"},
 	}

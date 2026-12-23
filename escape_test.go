@@ -16,6 +16,7 @@ func TestEscape(t *testing.T) {
 		{name: "fish", format: Fish, input: "a$()b\"c\\d", expected: `a\$()b\"c\\d`},
 		{name: "elvish", format: Elvish, input: "a'b", expected: `a''b`},
 		{name: "powershell", format: Powershell, input: `demo'; IEX 'x`, expected: `demo''; IEX ''x`},
+		{name: "powershell typographic single quotes", format: Powershell, input: "a‘b’c‚d‛e", expected: "a‘‘b’’c‚‚d‛‛e"},
 		{name: "xonsh", format: Xonsh, input: `demo'; touch 'x`, expected: `demo\'; touch \'x`},
 		{name: "lua", format: Lua, input: `demo'; touch 'x`, expected: `demo\'; touch \'x`},
 		{name: "lua passes metacharacters", format: Lua, input: "a$(touch x)", expected: "a$(touch x)"},
