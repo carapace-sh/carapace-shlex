@@ -22,8 +22,14 @@ type powershellFormat struct{}
 func (powershellFormat) Classifier() tokenClassifier {
 	t := tokenClassifier{}
 	t.addRuneClass(spaceRunes, spaceRuneClass)
-	t.addRuneClass(escapingQuoteRunes, escapingQuoteRuneClass)       // " is escaping quote
-	t.addRuneClass(nonEscapingQuoteRunes, nonEscapingQuoteRuneClass) // ' is non-escaping
+	// PowerShell terminates single-quoted strings on the typographic
+	// single-quote class and double-quoted strings on the typographic
+	// double-quote class, regardless of which class member opened them
+	// (verified against the PowerShell 7.7.1 parser); doubling any two
+	// members of a class escapes one, and each class is inert inside the
+	// other quote kind
+	t.addRuneClass(`"“”„`, escapingQuoteRuneClass)
+	t.addRuneClass(`'‘’‚‛`, nonEscapingQuoteRuneClass)
 	// PowerShell: backtick is the escape character, not backslash
 	t.addRuneClass("`", escapeRuneClass)
 	t.addRuneClass(commentRunes, commentRuneClass)
