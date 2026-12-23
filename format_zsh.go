@@ -39,7 +39,7 @@ func (zshFormat) EscapingQuoteEscapeChars() map[rune]bool {
 		'\n': true,
 	}
 }
-func (zshFormat) QuoteWord(s string) string { return bashQuoteWord(s) }
+func (zshFormat) QuoteWord(s string) string { return zshQuoteWord(s) }
 func (zshFormat) TripleQuoteSupport() bool  { return false }
 func (zshFormat) RawPrefixSupport() bool    { return false }
 
