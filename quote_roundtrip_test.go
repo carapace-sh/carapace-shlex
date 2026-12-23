@@ -125,4 +125,36 @@ func TestQuoteWordbreakGlue(t *testing.T) {
 			}
 		}
 	}
+	// leading-dash words are inert flag-shaped arguments for the formats
+	// gating QuoteWord on their bareword rule
+	for _, format := range []Format{Xonsh, Hilbish} {
+		for _, word := range []string{"--help", "-n", "-", "a-b"} {
+			if got := Quote(word, format); got != word {
+				t.Errorf("Quote(%#v, %s) = %#v, want bare %q", word, format, got, word)
+			}
+		}
+	}
+	// xonsh keeps COMP_WORDBREAKS-glued words bare like the POSIX formats
+	for _, word := range []string{"a=b", "a:b", "--help=x", "-a="} {
+		if got := Quote(word, Xonsh); got != word {
+			t.Errorf("Quote(%#v, Xonsh) = %#v, want bare %q", word, got, word)
+		}
+	}
+	// digit-leading numeric expressions silently evaluate in xonsh
+	for _, word := range []string{"2+2", "0x1f", "2e3", "2."} {
+		quoted := Quote(word, Xonsh)
+		if quoted == word {
+			t.Errorf("Quote(%#v, Xonsh) = %#v, want quoted", word, quoted)
+			continue
+		}
+		tokens, err := Split(quoted, Xonsh)
+		if err != nil {
+			t.Errorf("Quote(%#v, Xonsh) = %#v, Split failed: %v", word, quoted, err)
+			continue
+		}
+		words := tokens.Words().Strings()
+		if len(words) != 1 || words[0] != word {
+			t.Errorf("Quote(%#v, Xonsh) = %#v, Split words %#v != [input]", word, quoted, words)
+		}
+	}
 }
