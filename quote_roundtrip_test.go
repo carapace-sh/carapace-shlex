@@ -125,4 +125,13 @@ func TestQuoteWordbreakGlue(t *testing.T) {
 			}
 		}
 	}
+	// leading-dash words are inert flag-shaped arguments for the formats
+	// gating QuoteWord on their bareword rule
+	for _, format := range []Format{Xonsh, Hilbish} {
+		for _, word := range []string{"--help", "-n", "-", "a-b"} {
+			if got := Quote(word, format); got != word {
+				t.Errorf("Quote(%#v, %s) = %#v, want bare %q", word, format, got, word)
+			}
+		}
+	}
 }
