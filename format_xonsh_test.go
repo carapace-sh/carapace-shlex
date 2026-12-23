@@ -445,3 +445,78 @@ func TestXonshFormat_LineContinuationInDoubleQuotes(t *testing.T) {
 		t.Errorf("xonsh line continuation in double: Words = %v, want [echo line1line2]", words)
 	}
 }
+
+func TestXonshFormat_TripleQuoteEscapesBackslash(t *testing.T) {
+	// Python: '''...''' processes escapes — \\ is one backslash, \' a quote
+	tokens, err := Split(`echo '''a\\b'''`, Xonsh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := tokens.Words().Strings()
+	if len(words) != 2 || words[1] != `a\b` {
+		t.Errorf("xonsh triple \\\\ escape: Words = %v, want [echo a\\b]", words)
+	}
+
+	tokens, err = Split(`echo '''a\'b'''`, Xonsh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words = tokens.Words().Strings()
+	if len(words) != 2 || words[1] != `a'b` {
+		t.Errorf("xonsh triple \\' escape: Words = %v, want [echo a'b]", words)
+	}
+}
+
+func TestXonshFormat_TripleQuoteEscapedQuoteStaysOpen(t *testing.T) {
+	// \' does not terminate the string — Python keeps scanning for '''
+	tokens, err := Split(`echo '''a\'''`, Xonsh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := tokens.Words().currentToken()
+	if last.State != QUOTING_TRIPLE_STATE {
+		t.Errorf("xonsh triple escaped close: State = %v, want QUOTING_TRIPLE_STATE", last.State)
+	}
+}
+
+func TestXonshFormat_RawTripleSingleQuote(t *testing.T) {
+	// r''' keeps backslashes literal (raw string)
+	tokens, err := Split(`echo r'''a\\b'''`, Xonsh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := tokens.Words().Strings()
+	if len(words) != 2 || words[1] != `ra\\b` {
+		t.Errorf("xonsh r''': Words = %v, want [echo ra\\\\b]", words)
+	}
+}
+
+func TestXonshFormat_TripleQuoteQuoteRoundTrip(t *testing.T) {
+	for _, value := range []string{`a\`, `a\\'b`, `\'`, "a'b", "plain"} {
+		out := Complete(`cat '''a`, Xonsh).Quote(value)
+		tokens, err := Split(out, Xonsh)
+		if err != nil {
+			t.Fatalf("Split(%q): %v", out, err)
+		}
+		got := tokens.Words().Strings()[len(tokens.Words().Strings())-1]
+		if got != value {
+			t.Errorf("triple quote roundtrip: Quote(%q) = %q, splits back to %q", value, out, got)
+		}
+	}
+}
+
+func TestXonshFormat_EscapeDoesNotRevertTripleState(t *testing.T) {
+	// after an escape inside """ the string must stay a triple string —
+	// a single " must not terminate it
+	tokens, err := Split(`echo """a\pb" tail`, Xonsh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := tokens.Words().Strings()
+	if len(words) != 2 || words[1] != `apb" tail` {
+		t.Errorf("xonsh \"\"\" after escape: Words = %v, want [echo apb\" tail]", words)
+	}
+	if last := tokens.Words().currentToken(); last.State != QUOTING_TRIPLE_ESCAPING_STATE {
+		t.Errorf("xonsh \"\"\" after escape: State = %v, want QUOTING_TRIPLE_ESCAPING_STATE", last.State)
+	}
+}

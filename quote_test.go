@@ -31,6 +31,8 @@ func TestQuote(t *testing.T) {
 		{name: "stop parsing stays raw", format: Powershell, input: "echo --% x", value: "a|b", want: "a|b"},
 		{name: "close triple single quote xonsh", format: Xonsh, input: `echo '''he`, value: "a'b", want: `'''a\'b'''`},
 		{name: "close triple double quote xonsh", format: Xonsh, input: `echo """he`, value: `a"b`, want: `"""a\"b"""`},
+		{name: "close triple single quote xonsh backslash", format: Xonsh, input: `echo '''he`, value: `a\\'b`, want: `'''a\\\\\'b'''`},
+		{name: "close triple single quote xonsh trailing backslash", format: Xonsh, input: `echo '''he`, value: `a\`, want: `'''a\\'''`},
 	}
 
 	for _, tt := range tests {

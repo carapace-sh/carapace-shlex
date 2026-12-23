@@ -67,6 +67,7 @@ The core state machine in `shlex.go` (`scanStream`) has **no nesting awareness**
   - `stopParsingToken` — raw lexing mode after a token (PowerShell `--%`)
   - `lineContinuationEscaper` — escape+newline as line continuation (PowerShell backtick)
   - `escapingQuoteUnescaper` — custom unescape inside double quotes beyond simple backslash-dropping
+  - `tripleQuoteEscaper` — triple-quoted strings delimited by the non-escaping quote rune process escapes (xonsh `'''...'''`, Python rules)
   - `lineContinuationWhitespace` — a non-escape char followed by newline acting as a word break (elvish)
   - `variableExpander` — lexical variable-reference detection (bash, zsh, tcsh, fish, elvish, nushell, xonsh)
   - `naiveWordSplitter` — the shell's naive word-splitting for insertion (bash COMP_WORDS)

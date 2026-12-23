@@ -154,6 +154,17 @@ type escapingQuoteUnescaper interface {
 	EscapingQuoteUnescape(r rune) (replacement string, handled bool)
 }
 
+// tripleQuoteEscaper is an optional interface for formats whose
+// non-escaping quote rune still opens an escape-processing triple-quoted
+// string — Python and xonsh ”'...”' process escapes just like """..."""
+// (a backslash escapes the following rune, including the quote itself),
+// even though the quote rune is classed non-escaping for single quotes.
+// Formats that keep backslashes literal inside triple quotes (raw-style
+// triple-quoted strings) do not implement it.
+type tripleQuoteEscaper interface {
+	TripleQuoteEscapes() bool
+}
+
 // postProcessor is an optional interface for formats that need to reclassify
 // tokens after the main tokenization pass. Used by formats that require
 // context not available in the flat state machine (e.g. elvish brace/lambda
