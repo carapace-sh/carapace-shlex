@@ -395,7 +395,7 @@ func TestFishFormat_DoubleQuoteEscapedNewline(t *testing.T) {
 }
 
 func TestFishFormat_QuoteWordBacktick(t *testing.T) {
-	// Backtick is a regular character in fish — should not trigger quoting
+	// Backtick is a regular character in fish and inert: no quoting
 	q := fishQuoteWord("hello`world")
 	if q != "hello`world" {
 		t.Errorf("fishQuoteWord backtick: got %q, want %q", q, "hello`world")

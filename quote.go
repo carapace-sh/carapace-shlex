@@ -17,7 +17,7 @@ func posixQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, `"' `+"`$\n\r\t\\") {
+	if isInertBareword(s, Tcsh, tcshExtraRunes) {
 		return s
 	}
 	var b strings.Builder
@@ -88,16 +88,70 @@ func bashQuoteWord(s string) string {
 }
 
 // quoteWrapped wraps the output of the given escaper in double quotes,
-// leaving safe words as-is.
+// leaving inert barewords as-is. A word is inert when it lexes back to
+// exactly one token (operators like a bare | included) and contains none
+// of the extraRunes that act above the lexer (expansion, glob, comment,
+// history, brace, tilde), so words like /tmp, -n or 2+2 stay bare.
 func quoteWrapped(s string, escape func(string) string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, `"' `+"`$\n\r\t\\") {
+	if isInertBareword(s, Bash, posixExtraRunes) {
 		return s
 	}
 	return `"` + escape(s) + `"`
 }
+
+// isInertBareword reports whether the word stands as a single inert token
+// in unquoted position for the format: lexing it bare must yield exactly
+// one word or operator token, and it must contain none of the extraRunes
+// that act above the lexer.
+func isInertBareword(s string, format Format, extraRunes string) bool {
+	if s == "" || strings.ContainsAny(s, extraRunes) {
+		return false
+	}
+	tokens, err := Split(s, format)
+	if err != nil {
+		return false
+	}
+	// a zero-span empty word token is an artifact of a trailing
+	// operator, not a separate word
+	var main *Token
+	count := 0
+	for i := range tokens {
+		tk := &tokens[i]
+		if tk.Span.Start == tk.Span.End && tk.Value == "" {
+			continue
+		}
+		main = tk
+		count++
+	}
+	if count != 1 || main == nil {
+		return false
+	}
+	switch main.Type {
+	case WORD_TOKEN, WORDBREAK_TOKEN:
+		return true
+	}
+	return false
+}
+
+// posixExtraRunes are the bash/zsh/oil runes acting above the lexer:
+// expansion ($, `), glob (*, ?, [, ]), history (!), brace expansion ({)
+// and tilde, plus the quoting, escape and whitespace runes. Grammar
+// operators (|, ;, &, <, >, parens) are covered by the lexer check, so
+// a word that is itself a single operator stays bare.
+const posixExtraRunes = "\"' \t\n\r\\`$*?[]!{~"
+
+// fishExtraRunes are the fish runes acting above the lexer: expansion
+// ($), glob (*, ?), deprecated stderr redirect (^), brace expansion ({)
+// and tilde, plus the quoting, escape and whitespace runes.
+const fishExtraRunes = "\"' \t\n\r\\$*?^~{"
+
+// tcshExtraRunes are the tcsh runes acting above the lexer: expansion
+// ($, `), glob (*, ?, [, ]), history (!), brace expansion ({) and tilde,
+// plus the quoting, escape and whitespace runes.
+const tcshExtraRunes = "\"' \t\n\r\\`$*?[]!{~"
 
 // fishQuoteWord quotes a word for fish.
 // Fish double quotes escape only ", $, \, and newline.
@@ -106,7 +160,7 @@ func fishQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, `"' `+"$\n\r\t\\") {
+	if isInertBareword(s, Fish, fishExtraRunes) {
 		return s
 	}
 	var b strings.Builder
@@ -144,25 +198,46 @@ func fishStringEscape(s string) string {
 // in barewords rather than the word being quoted. Backslash and semicolon
 // are escaped too even though hilbish's charEscapeMap omits them — without
 // them a joined line would not round-trip (a raw \ is dropped by the sh
-// parser, a raw ; splits the command). Tab and carriage return are escaped
-// for the same reason: unlike POSIX double-quote wrapping they would
-// otherwise split the bareword.
+// parser, a raw ; splits the command). Tab is escaped for the same
+// reason; newline and carriage return cannot be escaped this way (a
+// backslash before them is a line continuation that drops them), so
+// words containing them are wrapped in double quotes instead, where the
+// lexer preserves them.
 func hilbishQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, "\"'` ()[]$&*><|\\;\t\r\n") {
+	if (hilbishFormat{}).IsBareWord(s) {
+		return s
+	}
+	// a raw newline is preserved inside double quotes, while outside
+	// them (and backslash-newline) it is a line continuation that drops
+	// the newline from the word
+	if strings.ContainsAny(s, "\n\r") {
+		var b strings.Builder
+		b.WriteByte('"')
+		for _, r := range s {
+			switch r {
+			case '"', '`', '$', '\\':
+				b.WriteByte('\\')
+				b.WriteRune(r)
+			default:
+				b.WriteRune(r)
+			}
+		}
+		b.WriteByte('"')
+		return b.String()
+	}
+	if !strings.ContainsAny(s, "\"'` ()[]{}$&*?#~><|\\;\t") {
 		return s
 	}
 	var b strings.Builder
 	for _, r := range s {
 		switch r {
-		case '"', '\'', '`', ' ', '(', ')', '[', ']', '$', '&', '*', '>', '<', '|', '\\', ';':
+		case '"', '\'', '`', ' ', '(', ')', '[', ']', '{', '}', '$', '&', '*', '?', '#', '~', '>', '<', '|', '\\', ';':
 			b.WriteByte('\\')
 			b.WriteRune(r)
-		case '\n':
-			b.WriteString("\\\n")
-		case '\t', '\r':
+		case '\t':
 			b.WriteByte('\\')
 			b.WriteRune(r)
 		default:
@@ -244,7 +319,7 @@ func nushellQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, " {}()[]<>$&\"'|;#`\n\r\t\\") {
+	if !strings.ContainsAny(s, " {}()[]<>$&\"'|;#`*?~\n\r\t\\") {
 		return s
 	}
 	var b strings.Builder
@@ -298,7 +373,7 @@ func powershellQuoteWord(s string) string {
 	if s == "" {
 		return `''`
 	}
-	if !strings.ContainsAny(s, " '\"`$&|;<>(){}\n\r\t‘’‚‛“”„") {
+	if !strings.ContainsAny(s, " '\"`$&|;<>(){}@,#\n\r\t‘’‚‛“”„") {
 		return s
 	}
 	var b strings.Builder
@@ -334,7 +409,9 @@ func xonshQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, "'\" \t\r\n\\") {
+	// consult the format's own bareword rule: statement separators,
+	// operators, glob/expansion characters etc. are inert only when quoted
+	if (xonshFormat{}).IsBareWord(s) {
 		return s
 	}
 	var b strings.Builder
