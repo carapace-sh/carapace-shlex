@@ -71,8 +71,8 @@ func TestJoin_Elvish(t *testing.T) {
 func TestJoin_PowerShell(t *testing.T) {
 	tests := map[string][]string{
 		`echo hello`:         {"echo", "hello"},
-		`echo 'hello world'`: {"echo", "hello world"},
-		`echo 'don''t'`:      {"echo", "don't"},
+		`echo "hello world"`: {"echo", "hello world"},
+		`echo "don't"`:       {"echo", "don't"},
 	}
 	for expected, words := range tests {
 		if actual := Join(words, Powershell); actual != expected {

@@ -410,20 +410,32 @@ func nushellStringEscape(s string) string {
 }
 
 // powershellQuoteWord quotes a word for PowerShell.
-// Uses single-quote wrapping (verbatim, ” for literal ').
-// PowerShell also treats typographic quotes as quote characters, so a
-// word containing any of them needs quoting as well.
+// Uses double-quote wrapping with backtick escaping so complex arguments
+// (e.g. split values) are uniformly escapable: single-quoted strings only
+// offer quote doubling, which does not cover the expansion classes.
 func powershellQuoteWord(s string) string {
 	if s == "" {
-		return `''`
+		return `""`
 	}
 	if !strings.ContainsAny(s, " '\"`$&|;<>(){}@,#\n\r\t‘’‚‛“”„") {
 		return s
 	}
 	var b strings.Builder
-	b.WriteByte('\'')
-	b.WriteString(powershellStringEscape(s))
-	b.WriteByte('\'')
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"', '“', '”', '„':
+			b.WriteByte('`')
+			b.WriteRune(r)
+		case '`':
+			b.WriteString("``")
+		case '$':
+			b.WriteString("`$")
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
 	return b.String()
 }
 
