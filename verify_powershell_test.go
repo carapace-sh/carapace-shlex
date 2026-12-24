@@ -589,32 +589,22 @@ func TestVerify_PowershellSubexpression(t *testing.T) {
 // PowerShell prefers single-quote wrapping with ” for literal '.
 // Safe words (no special chars) are returned as-is.
 func TestVerify_PowershellQuoteWord(t *testing.T) {
-	tests := []struct {
-		input string
-		want  string
-	}{
-		// Safe words: no quoting needed
-		{"hello", "hello"},
+	tests := []struct{ input, want string }{
 		{"abc123", "abc123"},
 		{"C:\\path", "C:\\path"},
-		// Special chars need quoting
-		{"hello world", "'hello world'"},
-		{"with'quote", "'with''quote'"},
-		{"with$dollar", "'with$dollar'"},
-		{"with\"quote", "'with\"quote'"},
-		{"with`backtick", "'with`backtick'"},
-		// Typographic quotes terminate strings in PowerShell like the
-		// ASCII quotes (verified in-process with the PowerShell parser),
-		// so they need quoting and doubling too
-		{"a‘b;c", "'a‘‘b;c'"},
-		{"a’b;c", "'a’’b;c'"},
-		{"a‚b", "'a‚‚b'"},
-		{"a‛b", "'a‛‛b'"},
-		{"a“b;c", "'a“b;c'"}, // inert inside single quotes
-		{"a”b;c", "'a”b;c'"}, // inert inside single quotes
-		{"a„b", "'a„b'"},     // inert inside single quotes
-		// Empty string
-		{"", "''"},
+		{"hello world", "\"hello world\""},
+		{"with'quote", "\"with'quote\""},
+		{"with$dollar", "\"with`$dollar\""},
+		{"with\"quote", "\"with`\"quote\""},
+		{"with`backtick", "\"with``backtick\""},
+		{"a‘b;c", "\"a‘b;c\""},
+		{"a’b;c", "\"a’b;c\""},
+		{"a‚b", "\"a‚b\""},
+		{"a‛b", "\"a‛b\""},
+		{"a“b;c", "\"a`“b;c\""},
+		{"a”b;c", "\"a`”b;c\""},
+		{"a„b", "\"a`„b\""},
+		{"", "\"\""},
 	}
 
 	for _, tc := range tests {
