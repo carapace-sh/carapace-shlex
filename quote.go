@@ -531,7 +531,7 @@ func cmdQuoteWord(s string) string {
 	if s == "" {
 		return `""`
 	}
-	if !strings.ContainsAny(s, " \"&|<>()^,\t\n\r") {
+	if !strings.ContainsAny(s, " \"&|<>()^,;=%!\t\n\r") {
 		return s
 	}
 	var b strings.Builder
